@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ライツアウト 5x5</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body {
+    background: radial-gradient(ellipse at top, #1e293b 0%, #020617 70%);
+    min-height: 100vh;
+    color: #e2e8f0;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  .card {
+    background: rgba(15,23,42,0.7);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(132,204,22,0.25);
+  }
+  .grad-btn {
+    background: linear-gradient(135deg, #84cc16 0%, #65a30d 100%);
+    color: #0f172a;
+    font-weight: 800;
+    box-shadow: 0 4px 14px rgba(132,204,22,0.4);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .grad-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(132,204,22,0.6); }
+  .cell {
+    aspect-ratio: 1;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    border: 2px solid #334155;
+    position: relative;
+  }
+  .cell.off {
+    background: #1e293b;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.4);
+  }
+  .cell.on {
+    background: radial-gradient(circle at 30% 30%, #d9f99d 0%, #84cc16 60%, #4d7c0f 100%);
+    box-shadow: 0 0 22px rgba(132,204,22,0.7), 0 0 40px rgba(190,242,100,0.4), inset 0 0 12px rgba(217,249,157,0.7);
+    border-color: #bef264;
+  }
+  .cell:hover { transform: scale(0.95); }
+  @keyframes win-pulse {
+    0%, 100% { box-shadow: 0 0 30px rgba(132,204,22,0.6); }
+    50% { box-shadow: 0 0 60px rgba(190,242,100,0.9), 0 0 100px rgba(132,204,22,0.6); }
+  }
+  .win-grid .cell {
+    animation: win-pulse 1.2s ease-in-out infinite;
+  }
+  .stat-num {
+    font-weight: 900;
+    background: linear-gradient(135deg, #84cc16, #d9f99d);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+</style>
+</head>
+<body>
+<main class="max-w-2xl mx-auto p-6">
+  <h1 class="text-4xl font-black text-center mb-2 stat-num">ライツアウト</h1>
+  <p class="text-center text-slate-300 mb-6">全てのライトを消そう（クリックで自身と上下左右が反転）</p>
+
+  <section class="card rounded-2xl p-5 mb-5" aria-label="統計">
+    <div class="grid grid-cols-3 gap-3 text-center">
+      <div>
+        <div class="text-xs text-slate-400">手数</div>
+        <div class="text-4xl stat-num"><span id="moves">0</span></div>
+      </div>
+      <div>
+        <div class="text-xs text-slate-400">最少記録</div>
+        <div class="text-4xl stat-num"><span id="record">--</span></div>
+      </div>
+      <div>
+        <div class="text-xs text-slate-400">ON個数</div>
+        <div class="text-4xl stat-num"><span id="onCount">0</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card rounded-2xl p-5 mb-5" aria-label="ゲーム盤">
+    <div id="grid" class="grid grid-cols-5 gap-2"></div>
+    <div id="status" class="text-center mt-3 text-slate-300 min-h-[1.5rem]"></div>
+  </section>
+
+  <section class="card rounded-2xl p-4 flex flex-wrap gap-3 justify-center" aria-label="操作">
+    <button id="newBtn" class="grad-btn px-5 py-2 rounded-xl" aria-label="新しいパズル">新しいパズル</button>
+    <button id="retryBtn" class="px-5 py-2 rounded-xl bg-slate-700 text-lime-100 font-bold border border-lime-400/30" aria-label="やり直し">やり直し</button>
+    <button id="resetRecBtn" class="px-5 py-2 rounded-xl bg-slate-700 text-rose-200 font-bold border border-rose-400/30" aria-label="記録リセット">記録リセット</button>
+  </section>
+
+  <footer class="text-center text-xs text-slate-400 mt-4">localStorage: lights-out:best</footer>
+</main>
+
+<script>
+const KEY = 'lights-out:best';
+const SIZE = 5;
+
+let grid = [];
+let initialGrid = [];
+let moves = 0;
+let cleared = false;
+
+function emptyGrid() {
+  return Array.from({length: SIZE}, () => new Array(SIZE).fill(false));
+}
+
+function toggle(g, r, c) {
+  if (r >= 0 && r < SIZE && c >= 0 && c < SIZE) g[r][c] = !g[r][c];
+}
+
+function applyMove(g, r, c) {
+  toggle(g, r, c);
+  toggle(g, r-1, c);
+  toggle(g, r+1, c);
+  toggle(g, r, c-1);
+  toggle(g, r, c+1);
+}
+
+function generateSolvable() {
+  // 全消灯から始めて、ランダムにクリックを8〜18回適用→必ず可解
+  const g = emptyGrid();
+  const clicks = 8 + Math.floor(Math.random() * 11);
+  for (let k = 0; k < clicks; k++) {
+    const r = Math.floor(Math.random() * SIZE);
+    const c = Math.floor(Math.random() * SIZE);
+    applyMove(g, r, c);
+  }
+  // 万一全消灯になっていれば適当に1手追加
+  if (g.flat().every(v => !v)) applyMove(g, 2, 2);
+  return g;
+}
+
+function cloneGrid(g) { return g.map(r => r.slice()); }
+
+function render() {
+  const el = document.getElementById('grid');
+  el.innerHTML = '';
+  let onCount = 0;
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const cell = document.createElement('button');
+      cell.className = 'cell ' + (grid[r][c] ? 'on' : 'off');
+      cell.setAttribute('aria-label', `${r+1}行${c+1}列 ${grid[r][c] ? '点灯' : '消灯'}`);
+      cell.dataset.r = r; cell.dataset.c = c;
+      cell.onclick = () => onCellClick(r, c);
+      el.appendChild(cell);
+      if (grid[r][c]) onCount++;
+    }
+  }
+  document.getElementById('onCount').textContent = onCount;
+  document.getElementById('moves').textContent = moves;
+  if (cleared) {
+    el.classList.add('win-grid');
+  } else {
+    el.classList.remove('win-grid');
+  }
+}
+
+function onCellClick(r, c) {
+  if (cleared) return;
+  applyMove(grid, r, c);
+  moves++;
+  checkWin();
+  render();
+}
+
+function checkWin() {
+  const allOff = grid.flat().every(v => !v);
+  if (allOff) {
+    cleared = true;
+    const rec = parseInt(localStorage.getItem(KEY) || '0', 10);
+    let msg = `クリア！手数 ${moves}`;
+    if (rec === 0 || moves < rec) {
+      localStorage.setItem(KEY, String(moves));
+      document.getElementById('record').textContent = moves;
+      msg += '（自己ベスト更新！）';
+    }
+    document.getElementById('status').textContent = msg;
+  }
+}
+
+function newGame() {
+  initialGrid = generateSolvable();
+  grid = cloneGrid(initialGrid);
+  moves = 0;
+  cleared = false;
+  document.getElementById('status').textContent = '';
+  render();
+}
+
+function retry() {
+  grid = cloneGrid(initialGrid);
+  moves = 0;
+  cleared = false;
+  document.getElementById('status').textContent = '';
+  render();
+}
+
+function loadRecord() {
+  const rec = localStorage.getItem(KEY);
+  document.getElementById('record').textContent = rec || '--';
+}
+
+document.getElementById('newBtn').onclick = newGame;
+document.getElementById('retryBtn').onclick = retry;
+document.getElementById('resetRecBtn').onclick = () => {
+  if (!confirm('最少手数記録をリセットしますか？')) return;
+  localStorage.removeItem(KEY);
+  document.getElementById('record').textContent = '--';
+};
+
+loadRecord();
+newGame();
+</script>
+</body>
+</html>
